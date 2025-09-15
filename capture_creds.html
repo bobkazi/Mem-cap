@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Credentials - Memory Capture</title>
+    <style>
+      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 2rem; }
+      h1 { margin-bottom: 0.25rem; }
+      .muted { color: #666; margin-top: 0; }
+      label { display: block; margin: 1rem 0 0.25rem; }
+      input[type="text"], input[type="password"] { width: 360px; max-width: 100%; padding: 0.4rem 0.5rem; }
+      button { margin-top: 1rem; padding: 0.5rem 0.85rem; }
+      .note { color: #555; font-size: 0.9rem; margin-top: 1rem; }
+      .target { background: #f5f5f5; padding: 0.5rem; border-radius: 6px; display: inline-block; }
+      a { color: #0645AD; text-decoration: none; }
+      .status { margin-top: 0.75rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Enter Credentials</h1>
+    <p class="muted">Provide credentials for the selected target.</p>
+
+    <div class="target">Target: <strong id="targetHost"></strong> — <a href="/capture/target">change</a></div>
+
+    <label for="username">Username</label>
+    <input id="username" type="text" placeholder="e.g. Administrator" autocomplete="username" />
+
+    <label for="password">Password</label>
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password" />
+
+    <br />
+    <button id="startBtn">Start Capture</button>
+
+    <div id="status" class="status"></div>
+
+    <p class="note">
+      Credentials are only used for initiating capture and are not stored in the browser.
+    </p>
+
+    <p class="note">
+      <a href="/">Back to dump browser</a>
+    </p>
+
+    <script>
+      const KEY = 'mc_targetHost';
+      const host = localStorage.getItem(KEY);
+      if (!host) {
+        // If no target set, send user back to target selection
+        window.location.replace('/capture/target');
+      }
+      document.getElementById('targetHost').textContent = host || '';
+
+      function setStatus(msg, ok) {
+        const el = document.getElementById('status');
+        el.textContent = msg;
+        el.style.color = ok ? 'green' : 'crimson';
+      }
+
+      document.getElementById('startBtn').addEventListener('click', async () => {
+        const username = (document.getElementById('username').value || '').trim();
+        const password = document.getElementById('password').value;
+        if (!username || !password) { setStatus('Enter both username and password.', false); return; }
+        setStatus('Starting capture…', true);
+        try {
+          const res = await fetch('/deploy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ host, username, password, server_url: window.location.origin + '/upload' })
+          });
+          const data = await res.json();
+          if (!res.ok) { setStatus(data.error || 'Failed to start capture.', false); return; }
+          setStatus(data.message || 'Capture initiated (stub).', true);
+        } catch (e) {
+          setStatus('Network error: ' + (e && e.message ? e.message : e), false);
+        }
+      });
+    </script>
+  </body>
+  </html>

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Memory Capture Server</title>
+    <style>
+      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 2rem; }
+      h1 { margin-bottom: 0.25rem; }
+      .muted { color: #666; margin-top: 0; }
+      table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+      th, td { border-bottom: 1px solid #ddd; padding: 0.5rem; text-align: left; }
+      th { background: #f7f7f7; }
+      code { background: #f3f3f3; padding: 0.1rem 0.25rem; border-radius: 3px; }
+      .empty { color: #777; padding: 1rem 0; }
+      .row-actions a { margin-right: 0.5rem; }
+      .note { font-size: 0.9rem; color: #555; margin-top: 1rem; }
+      .upload { margin-top: 1rem; }
+      input[type="file"] { margin-right: 0.5rem; }
+      button { padding: 0.4rem 0.75rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Memory Capture & Retrieval</h1>
+    <p><a href="/capture/target">Start a new capture</a></p>
+    <p class="muted">Browse and download captured memory dumps.</p>
+
+    <div class="upload">
+      <input type="file" id="fileInput" />
+      <button id="uploadBtn">Upload</button>
+      <span id="uploadStatus" class="note"></span>
+    </div>
+
+    <table id="dumpsTable">
+      <thead>
+        <tr>
+          <th>File</th>
+          <th>Size</th>
+          <th>Modified</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <div id="empty" class="empty" style="display: none;">No dumps found.</div>
+
+    <p class="note">Agent uploads via <code>POST /upload</code>. Optional header <code>X-File-Name</code> or query <code>?filename=... </code> sets name.</p>
+
+    <script>
+      function humanBytes(n) {
+        if (n == null) return '';
+        const units = ['B','KB','MB','GB','TB'];
+        let i = 0; let v = n;
+        while (v >= 1024 && i < units.length-1) { v /= 1024; i++; }
+        return v.toFixed(v < 10 && i > 0 ? 1 : 0) + ' ' + units[i];
+      }
+
+      async function refresh() {
+        const tbody = document.querySelector('#dumpsTable tbody');
+        tbody.innerHTML = '';
+        const res = await fetch('/dumps');
+        const items = await res.json();
+        if (!items.length) {
+          document.getElementById('empty').style.display = '';
+          return;
+        }
+        document.getElementById('empty').style.display = 'none';
+        for (const it of items) {
+          const tr = document.createElement('tr');
+          const name = document.createElement('td');
+          name.textContent = it.name;
+          const size = document.createElement('td');
+          size.textContent = humanBytes(it.size);
+          const mod = document.createElement('td');
+          mod.textContent = new Date(it.modified).toLocaleString();
+          const actions = document.createElement('td');
+          actions.className = 'row-actions';
+          const a = document.createElement('a');
+          a.href = '/download/' + encodeURIComponent(it.name);
+          a.textContent = 'Download';
+          actions.appendChild(a);
+          tr.appendChild(name);
+          tr.appendChild(size);
+          tr.appendChild(mod);
+          tr.appendChild(actions);
+          tbody.appendChild(tr);
+        }
+      }
+
+      document.getElementById('uploadBtn').addEventListener('click', async () => {
+        const input = document.getElementById('fileInput');
+        const file = input.files && input.files[0];
+        const status = document.getElementById('uploadStatus');
+        status.textContent = '';
+        if (!file) { status.textContent = 'Choose a file first.'; return; }
+        const fd = new FormData();
+        fd.append('file', file, file.name);
+        const res = await fetch('/upload', { method: 'POST', body: fd });
+        if (!res.ok) { status.textContent = 'Upload failed.'; return; }
+        const data = await res.json();
+        status.textContent = `Uploaded as ${data.stored_as}`;
+        input.value = '';
+        await refresh();
+      });
+
+      refresh();
+    </script>
+  </body>
+  </html>
